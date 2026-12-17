@@ -1,0 +1,181 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Peta Batas Wilayah Jakarta</title>
+
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f1f5f9;
+        }
+
+        header {
+            background: #123c69;
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+
+        header h2 {
+            margin-bottom: 8px;
+        }
+
+        #map {
+            width: 100%;
+            height: 80vh;
+        }
+
+        .info {
+            padding: 15px;
+            background: white;
+            text-align: center;
+        }
+
+        .legend {
+            background: white;
+            padding: 12px;
+            line-height: 25px;
+            border-radius: 6px;
+        }
+
+        .color {
+            display: inline-block;
+            width: 15px;
+            height: 15px;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h2>PETA BATAS WILAYAH DKI JAKARTA</h2>
+    <p>Peta Interaktif Kota Administrasi Jakarta</p>
+</header>
+
+<div id="map"></div>
+
+<div class="info">
+    <p>
+        Peta batas wilayah administrasi DKI Jakarta
+        menggunakan OpenStreetMap.
+    </p>
+</div>
+
+<!-- Leaflet JS -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+// Membuat peta
+const map = L.map('map').setView([-6.20, 106.85], 10);
+
+// Menambahkan OpenStreetMap
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors'
+}).addTo(map);
+
+// Warna wilayah
+const colors = [
+    "#e74c3c",
+    "#3498db",
+    "#2ecc71",
+    "#f39c12",
+    "#9b59b6"
+];
+
+// Mengambil data batas wilayah dari Overpass API
+const query = `
+[out:json][timeout:60];
+area["name"="Jakarta"]["admin_level"="4"]->.jakarta;
+(
+  relation["boundary"="administrative"]
+    ["admin_level"~"5|6"](area.jakarta);
+);
+out geom;
+`;
+
+fetch("https://overpass-api.de/api/interpreter", {
+    method: "POST",
+    body: query
+})
+.then(response => response.json())
+.then(data => {
+
+    let bounds = [];
+
+    data.elements.forEach((element, index) => {
+
+        if (!element.members) return;
+
+        const color = colors[index % colors.length];
+
+        const coordinates = [];
+
+        element.members.forEach(member => {
+
+            if (member.type === "way" && member.geometry) {
+
+                const points = member.geometry.map(point => [
+                    point.lat,
+                    point.lon
+                ]);
+
+                coordinates.push(points);
+            }
+
+        });
+
+        if (coordinates.length > 0) {
+
+            const polygon = L.polygon(coordinates, {
+                color: color,
+                weight: 2,
+                fillColor: color,
+                fillOpacity: 0.20
+            }).addTo(map);
+
+            polygon.bindPopup(
+                "<b>" +
+                (element.tags.name || "Wilayah Jakarta") +
+                "</b>"
+            );
+
+            bounds.push(polygon.getBounds());
+        }
+
+    });
+
+    if (bounds.length > 0) {
+        const group = L.featureGroup(
+            bounds.map(b => L.rectangle(b))
+        );
+
+        map.fitBounds(group.getBounds());
+    }
+
+})
+.catch(error => {
+    console.error("Gagal mengambil data batas wilayah:", error);
+    alert("Data batas wilayah gagal dimuat. Silakan coba lagi.");
+});
+
+</script>
+
+</body>
+</html>
